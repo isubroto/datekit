@@ -3,6 +3,8 @@ export { Duration } from "./Duration";
 export { DateRange } from "./DateRange";
 export {
   DateInput,
+  InstantInput,
+  OffsetDateTimeString,
   TimeUnit,
   DateKitConfig,
   SetDateValues,
@@ -10,6 +12,9 @@ export {
   DurationObject,
   LocaleConfig,
   QuarterNumber,
+  RoundingMode,
+  OverflowMode,
+  DiffOptions,
 } from "./types";
 export { registerLocale, getLocale } from "./locales";
 export * from "./locales/en";

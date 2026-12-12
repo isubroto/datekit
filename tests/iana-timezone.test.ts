@@ -64,6 +64,12 @@ describe("DateKit IANA Timezone Support", () => {
       expect(result).toBe("31-08-2025 06:00");
     });
 
+    it("should preserve milliseconds from the source instant", () => {
+      const input = new Date("2025-01-01T00:00:00.123Z");
+
+      expect(DateKit.formatInTimezone(input, "Asia/Dhaka", "SSS")).toBe("123");
+    });
+
     it("should throw error for invalid date", () => {
       expect(() => {
         DateKit.formatInTimezone("invalid", "Asia/Dhaka", "DD-MM-YYYY");
@@ -129,6 +135,37 @@ describe("DateKit IANA Timezone Support", () => {
         "DD-MM-YYYY HH:mm"
       );
       expect(result).toBe("31-08-2025 20:30");
+    });
+
+    it.each([
+      ["2025-01-15T12:00:00-05:00", "2025-01-15 17:00"],
+      ["2025-07-15T12:00:00-04:00", "2025-07-15 16:00"],
+      ["2025-01-15T12:00:00+05:30", "2025-01-15 06:30"],
+      ["2025-01-15T12:00:00+05:45", "2025-01-15 06:15"],
+      ["2025-01-15T12:00:00Z", "2025-01-15 12:00"],
+    ])(
+      "should honor the explicit offset in %s",
+      (date, expected) => {
+        const result = DateKit.convertTimezone(
+          date,
+          "Asia/Dhaka",
+          "UTC",
+          "YYYY-MM-DD HH:mm"
+        );
+
+        expect(result).toBe(expected);
+      }
+    );
+
+    it("should interpret an offset-less string in the supplied source timezone", () => {
+      const result = DateKit.convertTimezone(
+        "2025-01-15T12:00:00",
+        "Asia/Dhaka",
+        "UTC",
+        "YYYY-MM-DD HH:mm"
+      );
+
+      expect(result).toBe("2025-01-15 06:00");
     });
 
     it("should throw error for invalid date", () => {

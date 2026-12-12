@@ -1,4 +1,13 @@
-export type DateInput = Date | string | number;
+/** An instant without any original textual offset or IANA timezone metadata. */
+export type InstantInput = Date | number;
+
+/**
+ * A date-time string containing an explicit numeric offset or `Z`.
+ * Offset-preserving APIs validate this requirement at runtime.
+ */
+export type OffsetDateTimeString = string;
+
+export type DateInput = InstantInput | string;
 
 export type TimeUnit =
   | "millisecond"
@@ -15,11 +24,24 @@ export type DayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export type QuarterNumber = 1 | 2 | 3 | 4;
 
+export type RoundingMode = "trunc" | "floor" | "ceil" | "halfExpand";
+
+export type OverflowMode = "reject" | "constrain" | "balance";
+
+export interface DiffOptions {
+  roundingMode?: RoundingMode;
+}
+
 export interface DateKitConfig {
   locale?: string;
   weekStartsOn?: DayOfWeek;
+  /**
+   * @deprecated Unsupported in DateKit 1.x. Supplying this option throws.
+   * Use the explicit zoned APIs instead.
+   */
   timezone?: string;
   strictParsing?: boolean;
+  overflow?: OverflowMode;
 }
 
 export interface SetDateValues {

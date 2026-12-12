@@ -327,7 +327,6 @@ describe("DateKit - Type System Tests", () => {
       const config: DateKitConfig = {
         locale: "es",
         weekStartsOn: 1,
-        timezone: "UTC",
         strictParsing: true,
       };
 
@@ -346,6 +345,16 @@ describe("DateKit - Type System Tests", () => {
       const dk = new DateKit("2024-01-15", config);
       expect(dk).toBeInstanceOf(DateKit);
       expect(dk.locale()).toBe("es");
+    });
+
+    it("rejects the deprecated timezone config", () => {
+      const config: DateKitConfig = {
+        timezone: "UTC",
+      };
+
+      expect(() => new DateKit("2024-01-15", config)).toThrow(
+        "DateKitConfig.timezone is deprecated and unsupported in DateKit 1.x"
+      );
     });
 
     it("accepts config with partial fields", () => {

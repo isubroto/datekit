@@ -55,19 +55,28 @@ describe("DateKit.formatZonedDate", () => {
       expect(result).toBe("20-01-2025 06:30");
     });
 
-    it("should handle number (timestamp) input", () => {
-      // Timestamp for a known date
+    it("should reject number (timestamp) input", () => {
       const timestamp = new Date("2025-08-31T00:00:00+06:00").getTime();
-      const result = DateKit.formatZonedDate(timestamp, "DD-MM-YYYY");
-      // When passing a timestamp, it uses the local system's timezone representation
-      expect(result).toMatch(/\d{2}-\d{2}-\d{4}/);
+      const formatUnknown = DateKit.formatZonedDate as (
+        input: unknown,
+        format?: string
+      ) => string;
+
+      expect(() => formatUnknown(timestamp, "DD-MM-YYYY")).toThrow(
+        "Date and number inputs contain an instant only"
+      );
     });
 
-    it("should handle Date object input", () => {
+    it("should reject Date object input", () => {
       const date = new Date("2025-08-31T00:00:00+06:00");
-      const result = DateKit.formatZonedDate(date, "DD-MM-YYYY");
-      // When passing a Date, it uses the date's toString() for timezone extraction
-      expect(result).toMatch(/\d{2}-\d{2}-\d{4}/);
+      const formatUnknown = DateKit.formatZonedDate as (
+        input: unknown,
+        format?: string
+      ) => string;
+
+      expect(() => formatUnknown(date, "DD-MM-YYYY")).toThrow(
+        "Date and number inputs contain an instant only"
+      );
     });
 
     it("should throw error for invalid date string", () => {
@@ -93,6 +102,27 @@ describe("DateKit.formatZonedDate", () => {
         "Fri Mar 15 2024 14:30:00 GMT+0600 (Bangladesh Standard Time)";
       const result = DateKit.formatZonedDate(input, "MMMM DD, YYYY", "en");
       expect(result).toBe("March 15, 2024");
+    });
+
+    it("should preserve ISO offsets rather than the host timezone", () => {
+      expect(
+        DateKit.formatZonedDate(
+          "2025-01-01T06:00:00+06:00",
+          "YYYY-MM-DD HH:mm Z"
+        )
+      ).toBe("2025-01-01 06:00 +06:00");
+      expect(
+        DateKit.formatZonedDate(
+          "2025-01-01T00:00:00Z",
+          "YYYY-MM-DD HH:mm Z"
+        )
+      ).toBe("2025-01-01 00:00 +00:00");
+    });
+
+    it("should reject a valid string without an explicit offset", () => {
+      expect(() =>
+        DateKit.formatZonedDate("2025-01-01T06:00:00", "YYYY-MM-DD")
+      ).toThrow("Offset-preserving formatting requires a source string");
     });
   });
 

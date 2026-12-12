@@ -94,4 +94,56 @@ describe("DateKit.formatFromTimezoneString", () => {
     );
     expect(result).toBe("31/12/2025 23:59:59");
   });
+
+  it("preserves an ISO numeric offset and its offset tokens", () => {
+    const result = DateKit.formatFromTimezoneString(
+      "2025-01-01T06:00:00+06:00",
+      "YYYY-MM-DD HH:mm Z ZZ"
+    );
+
+    expect(result).toBe("2025-01-01 06:00 +06:00 +0600");
+  });
+
+  it("treats Z as an explicit zero offset", () => {
+    const result = DateKit.formatFromTimezoneString(
+      "2025-01-01T00:00:00Z",
+      "YYYY-MM-DD HH:mm Z"
+    );
+
+    expect(result).toBe("2025-01-01 00:00 +00:00");
+  });
+
+  it("only preserves different offsets while the source strings are available", () => {
+    const offsetSource = "2025-01-01T06:00:00+06:00";
+    const utcSource = "2025-01-01T00:00:00Z";
+
+    expect(new Date(offsetSource).getTime()).toBe(new Date(utcSource).getTime());
+    expect(
+      DateKit.formatFromTimezoneString(offsetSource, "HH:mm Z")
+    ).toBe("06:00 +06:00");
+    expect(DateKit.formatFromTimezoneString(utcSource, "HH:mm Z")).toBe(
+      "00:00 +00:00"
+    );
+  });
+
+  it("rejects strings without an explicit offset", () => {
+    expect(() =>
+      DateKit.formatFromTimezoneString("2025-01-01T06:00:00", "YYYY-MM-DD")
+    ).toThrow("Offset-preserving formatting requires a source string");
+  });
+
+  it("rejects instant-only Date and number inputs at runtime", () => {
+    const formatFromUnknown = DateKit.formatFromTimezoneString as (
+      input: unknown,
+      format: string
+    ) => string;
+    const instant = new Date("2025-01-01T06:00:00+06:00");
+
+    expect(() => formatFromUnknown(instant, "YYYY-MM-DD")).toThrow(
+      "Date and number inputs contain an instant only"
+    );
+    expect(() => formatFromUnknown(instant.getTime(), "YYYY-MM-DD")).toThrow(
+      "Date and number inputs contain an instant only"
+    );
+  });
 });

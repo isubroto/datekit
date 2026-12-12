@@ -1,31 +1,46 @@
 import { getLocale } from "../locales";
 
+export interface FormatDateContext {
+  year: number;
+  month: number;
+  day: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
+  milliseconds: number;
+  offsetMinutesEastOfUtc: number;
+}
+
 export function formatDate(
   date: Date,
   formatStr: string,
-  locale: string = "en"
+  locale: string = "en",
+  context?: FormatDateContext
 ): string {
   const localeConfig = getLocale(locale);
 
-  const year = date.getUTCFullYear();
-  const month = date.getUTCMonth();
-  const day = date.getUTCDate();
-  const hours = date.getUTCHours();
-  const minutes = date.getUTCMinutes();
-  const seconds = date.getUTCSeconds();
-  const milliseconds = date.getUTCMilliseconds();
-  const dayOfWeek = date.getUTCDay();
+  const year = context?.year ?? date.getUTCFullYear();
+  const month = context?.month ?? date.getUTCMonth();
+  const day = context?.day ?? date.getUTCDate();
+  const hours = context?.hours ?? date.getUTCHours();
+  const minutes = context?.minutes ?? date.getUTCMinutes();
+  const seconds = context?.seconds ?? date.getUTCSeconds();
+  const milliseconds = context?.milliseconds ?? date.getUTCMilliseconds();
+  const calendarDate = context
+    ? new Date(Date.UTC(year, month, day, hours, minutes, seconds, milliseconds))
+    : date;
+  const dayOfWeek = calendarDate.getUTCDay();
 
   // Calculate day of year
   const startOfYear = new Date(Date.UTC(year, 0, 1));
   const dayOfYear =
-    Math.floor((date.getTime() - startOfYear.getTime()) / 86400000) + 1;
+    Math.floor((calendarDate.getTime() - startOfYear.getTime()) / 86400000) + 1;
 
   // Calculate quarter
   const quarter = Math.floor(month / 3) + 1;
 
   // Calculate ISO week
-  const isoWeek = getISOWeek(date);
+  const isoWeek = getISOWeek(calendarDate);
 
   // Create a map of tokens to values
   const tokenMap = new Map<string, string>();
@@ -100,8 +115,16 @@ export function formatDate(
     a: hours >= 12 ? "pm" : "am",
 
     // Timezone
-    Z: formatTimezoneOffset(date.getTimezoneOffset()),
-    ZZ: formatTimezoneOffset(date.getTimezoneOffset()).replace(":", ""),
+    Z: formatTimezoneOffset(
+      context === undefined
+        ? date.getTimezoneOffset()
+        : -context.offsetMinutesEastOfUtc
+    ),
+    ZZ: formatTimezoneOffset(
+      context === undefined
+        ? date.getTimezoneOffset()
+        : -context.offsetMinutesEastOfUtc
+    ).replace(":", ""),
 
     // Unix
     X: Math.floor(date.getTime() / 1000).toString(),
