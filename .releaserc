@@ -9,7 +9,8 @@
         [
             "@semantic-release/exec",
             {
-                "prepareCmd": "npm run build"
+                "prepareCmd": "npm run build",
+                "successCmd": "if [ -n \"$GITHUB_OUTPUT\" ]; then printf '%s\\n' 'release_tag=${nextRelease.gitTag}' 'previous_tag=${lastRelease.gitTag || \"\"}' >> \"$GITHUB_OUTPUT\"; fi"
             }
         ],
         "@semantic-release/npm",
