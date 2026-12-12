@@ -26,6 +26,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: "26"
+          registry-url: "https://registry.npmjs.org"
 
       - name: 📚 Install dependencies
         run: npm ci
@@ -61,33 +62,48 @@ jobs:
         run: npx semantic-release --branches main
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
-      - name: 📝 Update GitHub Release notes
-        if: steps.release.outputs.release_tag != ''
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ steps.release.outputs.release_tag }}
-          PREV_TAG: ${{ steps.release.outputs.previous_tag }}
-          REPO: ${{ github.repository }}
-          BUILD_ID: ${{ github.run_id }}
+      - name: 🏷️ Get latest tag
+        id: latest_tag
         run: |
-          COMMIT_SHA=$(git rev-list -n 1 "$RELEASE_TAG")
+          if git describe --tags --abbrev=0 > /dev/null 2>&1; then
+            LATEST_TAG=$(git describe --tags --abbrev=0)
+          else
+            LATEST_TAG="v0.0.0"
+          fi
+          echo "Latest tag: $LATEST_TAG"
+          echo "LATEST_TAG=$LATEST_TAG" >> $GITHUB_OUTPUT
+
+      - name: � Update GitHub Release notes
+        if: steps.latest_tag.outputs.LATEST_TAG != 'v0.0.0'
+        run: |
+          LATEST_TAG="${{ steps.latest_tag.outputs.LATEST_TAG }}"
+          REPO="${{ github.repository }}"
+          BUILD_ID="${{ github.run_id }}"
+          COMMIT_SHA="${{ github.sha }}"
 
           # Get existing release notes
-          RELEASE_NOTES=$(gh release view "$RELEASE_TAG" --repo "$REPO" --json body -q '.body')
+          RELEASE_NOTES=$(gh release view "$LATEST_TAG" --repo "$REPO" --json body -q '.body' 2>/dev/null || echo "")
 
           # Get commits since last tag
+          PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
           if [ -n "$PREV_TAG" ]; then
-            COMMITS=$(git log --pretty=format:"- %s (%h)" "$PREV_TAG..$RELEASE_TAG")
+            COMMITS=$(git log --pretty=format:"- %s (%h)" "$PREV_TAG"..HEAD)
+            FILES_CHANGED=$(git diff --name-only "$PREV_TAG"..HEAD | head -20)
           else
-            COMMITS=$(git log --pretty=format:"- %s (%h)" -10 "$RELEASE_TAG")
+            COMMITS=$(git log --pretty=format:"- %s (%h)" -10)
+            FILES_CHANGED=$(git diff --name-only HEAD~10..HEAD 2>/dev/null | head -20)
           fi
 
           NODE_VERSION=$(node -v)
-          RELEASE_DATE=$(date -u +'%Y-%m-%d %H:%M:%S UTC')
+          RELEASE_DATE=$(date +'%Y-%m-%d %H:%M:%S UTC')
 
-          NOTES_FILE="$RUNNER_TEMP/datekit-release-notes.md"
-          cat > "$NOTES_FILE" <<EOF
+          # Get package size
+          PACKAGE_SIZE=$(npm pack --dry-run 2>&1 | grep "total files" || echo "N/A")
+
+          cat > release_notes.md <<EOF
           $RELEASE_NOTES
 
           ---
@@ -107,6 +123,7 @@ jobs:
           ### Commits
           $COMMITS
 
+
           ## 🔧 Technical Details
 
           | Detail | Value |
@@ -124,12 +141,13 @@ jobs:
           - [🐛 Report Issues](https://github.com/$REPO/issues)
           EOF
 
-          gh release edit "$RELEASE_TAG" \
+          gh release edit "$LATEST_TAG" \
             --repo "$REPO" \
-            --notes-file "$NOTES_FILE"
+            --notes-file release_notes.md
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: ✅ Release complete
-        if: steps.release.outputs.release_tag != ''
         run: |
           echo "🎉 Release complete!"
           echo "📦 Package: @subrotosaha/datekit"
