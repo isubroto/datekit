@@ -18,14 +18,14 @@ jobs:
 
     steps:
       - name: 📥 Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: 📦 Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: "23"
+          node-version: "26"
           registry-url: "https://registry.npmjs.org"
 
       - name: 📚 Install dependencies
@@ -86,7 +86,7 @@ jobs:
 
           # Get existing release notes
           RELEASE_NOTES=$(gh release view "$LATEST_TAG" --repo "$REPO" --json body -q '.body' 2>/dev/null || echo "")
-          
+
           # Get commits since last tag
           PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
           if [ -n "$PREV_TAG" ]; then
@@ -99,7 +99,7 @@ jobs:
 
           NODE_VERSION=$(node -v)
           RELEASE_DATE=$(date +'%Y-%m-%d %H:%M:%S UTC')
-          
+
           # Get package size
           PACKAGE_SIZE=$(npm pack --dry-run 2>&1 | grep "total files" || echo "N/A")
 
@@ -123,13 +123,8 @@ jobs:
           ### Commits
           $COMMITS
 
-          ### Changed Files
-          \`\`\`
-          ${FILES_CHANGED}
-          \`\`\`
-
           ## 🔧 Technical Details
-          
+
           | Detail | Value |
           |--------|-------|
           | 📅 Release Date | $RELEASE_DATE |
@@ -138,7 +133,7 @@ jobs:
           | 📝 Commit | \`${COMMIT_SHA:0:7}\` |
 
           ## 🔗 Links
-          
+
           - [📖 Documentation](https://github.com/$REPO#readme)
           - [📦 NPM Package](https://www.npmjs.com/package/@subrotosaha/datekit)
           - [🔄 Changelog](https://github.com/$REPO/blob/main/CHANGELOG.md)
