@@ -1,3 +1,11 @@
+# [1.3.0](https://github.com/isubroto/datekit/compare/v1.2.0...v1.3.0) (2026-12-12)
+
+### Features
+
+* add overflow handling for date parsing ([33f2551](https://github.com/isubroto/datekit/commit/33f2551fce5279409ca448f1adf7edb847ebdea8))
+* add rounding modes and improve date input handling ([a9f6f5e](https://github.com/isubroto/datekit/commit/a9f6f5e71cfcd09dd73b84480d661394f2097ef9))
+* enhance timezone handling and deprecate timezone config in DateKit 1.x ([b55cc05](https://github.com/isubroto/datekit/commit/b55cc0506277040da9a6c41bd2026a91c2774c31))
+
 # [1.2.0](https://github.com/isubroto/datekit/compare/v1.1.0...v1.2.0) (2026-03-09)
 
 
