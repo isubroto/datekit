@@ -1,5 +1,6 @@
 import {
   DateInput,
+  OffsetDateTimeString,
   TimeUnit,
   DateKitConfig,
   SetDateValues,
@@ -9,7 +10,7 @@ import {
   DiffOptions,
   RoundingMode,
 } from "./types";
-import { formatDate } from "./utils/format";
+import { formatDate, type FormatDateContext } from "./utils/format";
 import { parseDate, parseDateFromFormat } from "./utils/parse";
 import { isValidDate } from "./utils/validators";
 import { formatRelativeTime } from "./utils/relative";
@@ -23,11 +24,114 @@ import { tzOffsetMs } from "./utils/timezone";
 import { Duration } from "./Duration";
 import { getLocale } from "./locales";
 
+const OFFSET_REQUIRED_ERROR =
+  "Offset-preserving formatting requires a source string with an explicit numeric offset or Z; Date and number inputs contain an instant only.";
+const ISO_OFFSET_SUFFIX = /(Z|([+-])(\d{2}):?(\d{2}))$/i;
+
+function parseIsoOffsetMinutes(input: string): number | undefined {
+  const suffixOffset = input.trim().match(ISO_OFFSET_SUFFIX);
+  if (!suffixOffset) {
+    return undefined;
+  }
+
+  if (suffixOffset[1].toUpperCase() === "Z") {
+    return 0;
+  }
+
+  const sign = suffixOffset[2] === "-" ? -1 : 1;
+  const hours = parseInt(suffixOffset[3], 10);
+  const minutes = parseInt(suffixOffset[4], 10);
+
+  if (hours > 23 || minutes > 59) {
+    return undefined;
+  }
+
+  return sign * (hours * 60 + minutes);
+}
+
+function extractExplicitOffsetMinutes(input: string): number | undefined {
+  const namedOffset = input.match(/\b(?:GMT|UTC)([+-])(\d{2}):?(\d{2})\b/i);
+
+  if (namedOffset) {
+    const sign = namedOffset[1] === "-" ? -1 : 1;
+    const hours = parseInt(namedOffset[2], 10);
+    const minutes = parseInt(namedOffset[3], 10);
+
+    if (hours > 23 || minutes > 59) {
+      return undefined;
+    }
+
+    return sign * (hours * 60 + minutes);
+  }
+
+  return parseIsoOffsetMinutes(input);
+}
+
+function hasExplicitTimezone(input: string): boolean {
+  return (
+    parseIsoOffsetMinutes(input) !== undefined ||
+    /\b(?:GMT|UTC)\b/i.test(input)
+  );
+}
+
+function getUtcFormatContext(
+  date: Date,
+  offsetMinutesEastOfUtc: number
+): FormatDateContext {
+  return {
+    year: date.getUTCFullYear(),
+    month: date.getUTCMonth(),
+    day: date.getUTCDate(),
+    hours: date.getUTCHours(),
+    minutes: date.getUTCMinutes(),
+    seconds: date.getUTCSeconds(),
+    milliseconds: date.getUTCMilliseconds(),
+    offsetMinutesEastOfUtc,
+  };
+}
+
+function formatOffsetDateTimeString(
+  input: OffsetDateTimeString,
+  outputFormat: string,
+  locale: string,
+  invalidDateError: string
+): string {
+  if (typeof input !== "string") {
+    throw new TypeError(OFFSET_REQUIRED_ERROR);
+  }
+
+  const parsed = new Date(input);
+  if (isNaN(parsed.getTime())) {
+    throw new Error(invalidDateError);
+  }
+
+  const offsetMinutes = extractExplicitOffsetMinutes(input);
+  if (offsetMinutes === undefined) {
+    throw new Error(OFFSET_REQUIRED_ERROR);
+  }
+
+  const wallClockAsUtc = new Date(parsed.getTime() + offsetMinutes * 60_000);
+  return formatDate(
+    wallClockAsUtc,
+    outputFormat,
+    locale,
+    getUtcFormatContext(wallClockAsUtc, offsetMinutes)
+  );
+}
+
 export class DateKit {
   private date: Date;
   private config: DateKitConfig;
 
   constructor(date?: DateInput, config?: DateKitConfig) {
+    if (config?.timezone !== undefined) {
+      throw new Error(
+        "DateKitConfig.timezone is deprecated and unsupported in DateKit 1.x. " +
+          "Use DateKit.fromTimezone(), DateKit.formatInTimezone(), or " +
+          "DateKit.convertTimezone() for explicit zoned operations."
+      );
+    }
+
     this.config = {
       locale: "en",
       weekStartsOn: 0,
@@ -118,7 +222,7 @@ export class DateKit {
    * without applying timezone conversion. This ensures the local date components
    * remain unchanged regardless of the timezone offset.
    *
-   * @param dateInput - The timezone-aware date (can be Date, string, or number/timestamp)
+   * @param dateInput - A date-time string with an explicit numeric offset or Z
    * @param formatStr - The format string for the output (e.g., "DD-MM-YYYY")
    * @returns The formatted date string preserving the original timezone's date
    *
@@ -126,88 +230,26 @@ export class DateKit {
    * DateKit.formatFromTimezoneString("Sun Aug 31 2025 00:00:00 GMT+0600 (Bangladesh Standard Time)", "DD-MM-YYYY")
    * // Returns: "31-08-2025"
    * @example
-   * DateKit.formatFromTimezoneString(new Date("2025-08-31T00:00:00+06:00"), "DD-MM-YYYY")
+   * DateKit.formatFromTimezoneString("2025-08-31T00:00:00+06:00", "DD-MM-YYYY")
    * // Returns: "31-08-2025"
    */
   static formatFromTimezoneString(
-    dateInput: DateInput,
+    dateInput: OffsetDateTimeString,
     formatStr: string
   ): string {
-    // Convert DateInput to string for timezone extraction if needed
-    let dateString: string;
-    let parsedDate: Date;
-
-    if (dateInput instanceof Date) {
-      parsedDate = dateInput;
-      dateString = dateInput.toString();
-    } else if (typeof dateInput === "number") {
-      parsedDate = new Date(dateInput);
-      dateString = parsedDate.toString();
-    } else {
-      dateString = dateInput;
-      parsedDate = new Date(dateInput);
-    }
-
-    if (isNaN(parsedDate.getTime())) {
-      throw new Error("Invalid date provided");
-    }
-
-    // Extract timezone offset from the original string
-    // Common formats: GMT+0600, GMT-0500, UTC+05:30, etc.
-    const timezoneMatch = dateString.match(
-      /GMT([+-]\d{2}):?(\d{2})|UTC([+-]\d{2}):?(\d{2})/i
+    return formatOffsetDateTimeString(
+      dateInput,
+      formatStr,
+      "en",
+      "Invalid date provided"
     );
-
-    let offsetMinutes = 0;
-
-    if (timezoneMatch) {
-      // Extract hours and minutes from the matched groups
-      const sign = (timezoneMatch[1] || timezoneMatch[3])[0];
-      const hours = parseInt(
-        (timezoneMatch[1] || timezoneMatch[3]).substring(1)
-      );
-      const minutes = parseInt(timezoneMatch[2] || timezoneMatch[4] || "0");
-
-      offsetMinutes = (hours * 60 + minutes) * (sign === "+" ? 1 : -1);
-    } else {
-      // If no explicit timezone found, try to extract from the parsed date
-      // by comparing with UTC
-      offsetMinutes = -parsedDate.getTimezoneOffset();
-    }
-
-    // Get the UTC time
-    const utcTime = parsedDate.getTime();
-
-    // Calculate the time in the original timezone
-    // We add the offset because we want to adjust from UTC to local time
-    const localTime = utcTime + offsetMinutes * 60 * 1000;
-
-    // Create a new Date object representing the local time as UTC
-    // This way, when we extract components, we get the original timezone's values
-    const localDate = new Date(localTime);
-
-    // Get date components in UTC (which are actually the local timezone components)
-    const year = localDate.getUTCFullYear();
-    const month = localDate.getUTCMonth();
-    const day = localDate.getUTCDate();
-    const hours = localDate.getUTCHours();
-    const minutes = localDate.getUTCMinutes();
-    const seconds = localDate.getUTCSeconds();
-    const milliseconds = localDate.getUTCMilliseconds();
-
-    // Create a DateKit instance using UTC components
-    const dateKit = new DateKit(
-      Date.UTC(year, month, day, hours, minutes, seconds, milliseconds)
-    );
-
-    return dateKit.format(formatStr);
   }
 
   /**
    * Static method: Formats a timezone-aware date with explicit GMT offset.
    * Preserves the local date components from the specified timezone.
    *
-   * @param input - The timezone-aware date (can be Date, string, or number/timestamp)
+   * @param input - A date-time string with an explicit numeric offset or Z
    * @param outputFormat - The format string for the output (default: "DD-MM-YYYY")
    * @param locale - The locale for formatting (default: "en")
    * @returns The formatted date string preserving the original timezone's date
@@ -216,59 +258,27 @@ export class DateKit {
    * DateKit.formatZonedDate("Sun Aug 31 2025 00:00:00 GMT+0600 (Bangladesh Standard Time)", "DD-MM-YYYY")
    * // Returns: "31-08-2025"
    * @example
-   * DateKit.formatZonedDate(new Date("2025-08-31T00:00:00+06:00"), "DD-MM-YYYY")
+   * DateKit.formatZonedDate("2025-08-31T00:00:00+06:00", "DD-MM-YYYY")
    * // Returns: "31-08-2025"
    */
   static formatZonedDate(
-    input: DateInput,
+    input: OffsetDateTimeString,
     outputFormat: string = "DD-MM-YYYY",
     locale: string = "en"
   ): string {
-    // Convert DateInput to string for timezone extraction if needed
-    let inputString: string;
-    let parsed: Date;
-
-    if (input instanceof Date) {
-      parsed = input;
-      inputString = input.toString();
-    } else if (typeof input === "number") {
-      parsed = new Date(input);
-      inputString = parsed.toString();
-    } else {
-      inputString = input;
-      parsed = new Date(input);
-    }
-
-    if (isNaN(parsed.getTime())) {
-      throw new Error("Invalid date input for formatZonedDate");
-    }
-
-    // Match "GMT+0600" or "GMT-0530" or "GMT+06:00"
-    const m = inputString.match(/GMT([+-])(\d{2}):?(\d{2})/i);
-
-    // If GMT offset present, compute minutes
-    let zonedDate = parsed;
-    if (m) {
-      const sign = m[1] === "-" ? -1 : 1;
-      const hh = parseInt(m[2], 10);
-      const mm = parseInt(m[3], 10);
-      const offsetMinutes = sign * (hh * 60 + mm);
-
-      // Adjust the UTC epoch by the offset to reconstruct the "local" components
-      // Example: 2025-08-30T18:00Z + 360 minutes = 2025-08-31T00:00Z
-      const localMs = parsed.getTime() + offsetMinutes * 60_000;
-      zonedDate = new Date(localMs);
-    }
-
-    // Use existing formatter (UTC-based), now fed with adjusted date to preserve local day
-    return formatDate(zonedDate, outputFormat, locale);
+    return formatOffsetDateTimeString(
+      input,
+      outputFormat,
+      locale,
+      "Invalid date input for formatZonedDate"
+    );
   }
 
   /**
    * Instance method: Formats a timezone-aware date using the instance's locale.
    * Convenience wrapper around the static formatZonedDate method.
    *
-   * @param input - The timezone-aware date (can be Date, string, or number/timestamp)
+   * @param input - A date-time string with an explicit numeric offset or Z
    * @param outputFormat - The format string for the output (default: "DD-MM-YYYY")
    * @returns The formatted date string preserving the original timezone's date
    *
@@ -278,11 +288,11 @@ export class DateKit {
    * // Returns: "31-08-2025" (uses 'es' locale from instance)
    * @example
    * const dk = new DateKit('2025-01-15', { locale: 'es' });
-   * dk.formatZonedDate(new Date("2025-08-31T00:00:00+06:00"), "DD-MM-YYYY")
+   * dk.formatZonedDate("2025-08-31T00:00:00+06:00", "DD-MM-YYYY")
    * // Returns: "31-08-2025"
    */
   formatZonedDate(
-    input: DateInput,
+    input: OffsetDateTimeString,
     outputFormat: string = "DD-MM-YYYY"
   ): string {
     const locale = this.config?.locale ?? "en";
@@ -325,9 +335,7 @@ export class DateKit {
 
     if (
       typeof date === "string" &&
-      !date.includes("Z") &&
-      !date.includes("+") &&
-      !date.includes("GMT")
+      !hasExplicitTimezone(date)
     ) {
       // If it's a string without timezone info, parse it directly
       const parts = date.match(
@@ -412,26 +420,26 @@ export class DateKit {
     });
 
     const parts = formatter.formatToParts(parsedDate);
-    const dateParts: any = {};
+    const dateParts: Record<string, string> = {};
     parts.forEach((part) => {
       if (part.type !== "literal") {
         dateParts[part.type] = part.value;
       }
     });
 
-    // Create DateKit instance with the timezone-adjusted date
-    const dateKit = new DateKit(
-      Date.UTC(
-        parseInt(dateParts.year),
-        parseInt(dateParts.month) - 1,
-        parseInt(dateParts.day),
-        parseInt(dateParts.hour),
-        parseInt(dateParts.minute),
-        parseInt(dateParts.second)
-      )
-    );
+    const hour = parseInt(dateParts.hour, 10);
+    const context: FormatDateContext = {
+      year: parseInt(dateParts.year, 10),
+      month: parseInt(dateParts.month, 10) - 1,
+      day: parseInt(dateParts.day, 10),
+      hours: hour === 24 ? 0 : hour,
+      minutes: parseInt(dateParts.minute, 10),
+      seconds: parseInt(dateParts.second, 10),
+      milliseconds: parsedDate.getUTCMilliseconds(),
+      offsetMinutesEastOfUtc: tzOffsetMs(parsedDate, timezone) / 60_000,
+    };
 
-    return dateKit.format(formatStr);
+    return formatDate(parsedDate, formatStr, "en", context);
   }
 
   /**

@@ -214,7 +214,12 @@ spanish.format("dddd, D [de] MMMM"); // "Viernes, 15 de Marzo"
 
 ### Timezone Handling
 
-DateKit provides comprehensive IANA timezone support with methods that **preserve timezone context**:
+DateKit provides explicit IANA timezone methods while instance getters,
+arithmetic, formatting, and start/end operations remain UTC-based.
+
+> **Deprecated configuration:** `DateKitConfig.timezone` is unsupported in
+> DateKit 1.x and throws when supplied. Use `fromTimezone()`,
+> `formatInTimezone()`, or `convertTimezone()` for explicit zoned operations.
 
 #### `formatInTimezone()` — Display in Any Timezone
 
@@ -274,7 +279,8 @@ DateKit.formatInTimezone(
 
 #### `formatFromTimezoneString()` — Preserve Browser Timezone
 
-Parse browser-generated date strings and format them **preserving the original timezone**:
+Parse strings with an explicit numeric offset (or `Z`) and format them
+**preserving that source offset**:
 
 ```typescript
 // Browser's Date.toString() output with timezone info
@@ -287,7 +293,17 @@ DateKit.formatFromTimezoneString(browserDate, "YYYY-MM-DD HH:mm");
 
 DateKit.formatFromTimezoneString(browserDate, "dddd, MMMM D");
 // → "Sunday, December 25"
+
+DateKit.formatFromTimezoneString(
+  "2025-01-01T06:00:00+06:00",
+  "YYYY-MM-DD HH:mm Z"
+);
+// → "2025-01-01 06:00 +06:00"
 ```
+
+`Date` objects and epoch numbers contain an instant only, so this method
+rejects them instead of guessing an offset from the host environment. Strings
+without an explicit offset are rejected too.
 
 #### `formatZonedDate()` — Preserve Timezone with Locale Support
 
@@ -305,6 +321,10 @@ const frenchKit = new DateKit({ locale: "fr" });
 frenchKit.formatZonedDate(dateString, "dddd D MMMM YYYY");
 // → "Lundi 25 Décembre 2024"
 ```
+
+Like `formatFromTimezoneString()`, this method only accepts source strings
+with an explicit numeric offset or `Z`. To format an instant in an IANA zone,
+use `formatInTimezone()`.
 
 #### `getTimezoneOffset()` — Get Offset in Minutes
 
@@ -1151,6 +1171,8 @@ All types are exported for use in your projects:
 ```typescript
 import type {
   DateInput,
+  InstantInput,
+  OffsetDateTimeString,
   TimeUnit,
   DateKitConfig,
   SetDateValues,
@@ -1171,7 +1193,9 @@ import { DateRange } from "@subrotosaha/datekit";
 
 ```typescript
 // Accepted date input formats
-type DateInput = Date | string | number;
+type InstantInput = Date | number;
+type OffsetDateTimeString = string; // Runtime-validated by offset-preserving APIs
+type DateInput = InstantInput | string;
 
 // Time manipulation units
 type TimeUnit =
@@ -1205,7 +1229,7 @@ interface DiffOptions {
 interface DateKitConfig {
   locale?: string; // Locale code (e.g., "en", "es")
   weekStartsOn?: DayOfWeek; // First day of week
-  timezone?: string; // IANA timezone
+  timezone?: string; // Deprecated: unsupported in 1.x; supplying it throws
   strictParsing?: boolean; // Strict date parsing
   overflow?: OverflowMode; // Reject, constrain, or balance date overflow
 }
@@ -1390,6 +1414,9 @@ new DateKit("2024-03-15T14:30:00");
 
 // ✅ Use timezone methods for local time handling
 DateKit.fromTimezone(2024, 3, 15, 14, 30, 0, "Asia/Dhaka");
+
+// Deprecated and rejected: instance operations are UTC-based in 1.x
+new DateKit("2024-03-15T14:30:00Z", { timezone: "Asia/Dhaka" });
 ```
 
 ### Immutability

@@ -3,6 +3,8 @@ export { Duration } from "./Duration";
 export { DateRange } from "./DateRange";
 export {
   DateInput,
+  InstantInput,
+  OffsetDateTimeString,
   TimeUnit,
   DateKitConfig,
   SetDateValues,
